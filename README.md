@@ -1,122 +1,31 @@
-<h1 align="center">
-🧠NRGR: Generation-Noise Robust Framework for Interactive Image Retrieval</h1>
+# NRGR
 
-<p align = "center">
-<img src="assets/framework.png">
-</p>
+*Generation Isn’t Always Helpful: Generation-Noise Robust Framework for Interactive Image Retrieval*.
 
+NRGR studies interactive image retrieval when a diffusion-generated illustration includes details the user never supplied. Its fusion module separates the part of the generated-image representation already explained by the dialogue and learns how much complementary visual evidence to use. See [the implementation of the combiner](naof.py).
 
-* **Official PyTorch implementation of NRGR: "Generation isn’t always helpful: Generation-Noise Robust Framework for Interactive Image Retrieval"** <br>
+![NRGR retrieval framework](assets/framework.png)
 
-## 📰 Updates
-- [2026/05/6] The code of NRGR is released! 🎉
+## Prepare the inputs
 
-## 🗞️ Table of Contents
-- [📰 Updates](#-updates)
-- [🗞️ Table of Contents](#️-table-of-contents)
-- [🛠️ Setup](#️-setup)
-- [⬇️ Download The BEiT-3 Pretrain Weight for Retrieval Task](#️-download-the-beit-3-pretrain-weight-for-retrieval-task)
-- [💾 Data Preparation](#-data-preparation)
-  - [🌟 Our Constructed Dataset: GA-VisDial Dataset](#-our-constructed-dataset-ga-visdial-dataset)
-  - [📚 Source Datasets \& Evaluation Benchmarks](#-source-datasets--evaluation-benchmarks)
-- [🗂️ Download our checkpoints](#️-download-our-checkpoints)
-- [🚀 Training and Evaluation](#-training-and-evaluation)
-  - [Directory Structure](#directory-structure)
-  - [Training](#training)
-  - [Evaluation](#evaluation)
-- [🤝 Acknowledgements](#-acknowledgements)
-- [⚖️ License](#️-license)
-- [✏️ Citation](#️-citation)
+- **Encoder and tokenizer.** Obtain the BEiT-3 base retrieval checkpoint (`beit3_base_itc_patch16_224.pth`) and SentencePiece tokenizer (`beit3.spm`) from [Microsoft BEiT-3](https://github.com/microsoft/unilm/tree/master/beit3#pretrained-models). The defaults in [nrgr_config.py](nrgr_config.py) look under `beit3/model/`.
+- **Training pairs.** The project lists [GA-VisDial](https://drive.google.com/drive/folders/1JhXEoeiuwKNsVlm6LdJXFcbxYMcaJTw6?usp=sharing) as its diffusion-augmented training set. [The loader](dataset_nrgr.py) expects each record to contain an `img` path and a `dialog` list. It reads generated images from `round<r>/train-<target_stem>_<r>.jpg`.
+- **Evaluation.** Prepare the candidate images, candidate-list JSON, dialogue JSON and generated query images for the same benchmark. Validation images use `<query_index>_<round>.jpg`. The supported research benchmarks draw on [VisDial](https://visualdialog.org/), [ChatIR](https://github.com/levymsn/ChatIR) and [PlugIR](https://github.com/Saehyung-Lee/PlugIR).
 
-## 🛠️ Setup
-First, clone this repository to your local machine, and install the dependencies.
+## Evaluate retrieval
+
+The standalone evaluator has its own `CONFIG` in [eval.py](eval.py). Set `queries_path`, `corpus_path`, `generated_image_dir`, the checkpoint and tokenizer paths before launching. Its checked-in configuration points to a PlugIR dialogue file and an example experiment checkpoint. Use cache paths specific to the checkpoint, corpus and generated images.
+
+With the [environment dependencies](requirements.txt) and data prepared, expose the bundled BEiT-3 modules on the Python import path from the repository root:
+
 ```bash
-pip install -r requirements.txt
-```
-❗ You can modify the PyTorch version to suit your machine.
-
-## ⬇️ Download The BEiT-3 Pretrain Weight for Retrieval Task
-This project relies on the official Microsoft BEiT-3 implementation and pretrained weights.
-Download the pretrain model weights and the tokenizer model for retrieval task.
-   - [`BEiT3-base-itc`](https://github.com/microsoft/unilm/tree/master/beit3#pretrained-models): #layer=12; hidden=768; FFN factor=4x; #head=12; patch=16x16; #parameters: 222M
-   - [`beit3.spm`](https://github.com/microsoft/unilm/tree/master/beit3#pretrained-models): the sentencepiece model used for tokenizing texts.
-
-## 💾 Data Preparation
-### 🌟 Our Constructed Dataset: GA-VisDial Dataset
-   - [`GA-VisDial Dataset`](https://drive.google.com/drive/folders/1JhXEoeiuwKNsVlm6LdJXFcbxYMcaJTw6?usp=sharing): This dataset contains the diffusion-augmented training samples described in our paper.The dataset is currently being prepared for release. We will update this section with the download link upon acceptance.
-### 📚 Source Datasets & Evaluation Benchmarks
-- [`VisDial v1.0`](https://visualdialog.org/): The source dataset used for constructing GA-VisDial and for in-distribution evaluation.
-- [`ChatIR`](https://github.com/levymsn/ChatIR): Out-of-distribution evaluation benchmarks with diverse dialogue styles, including ChatGPT-generated and human-written dialogues.
-- [`PlugIR`](https://github.com/Saehyung-Lee/PlugIR): A dataset featuring concise, summary-style queries generated via an interactive pipeline.
-
-## 🗂️ Download our checkpoints
-The checkpoints will be made publicly available upon acceptance of the paper.
-
-## 🚀 Training and Evaluation
-
-###  Directory Structure
-
-To ensure the code runs correctly, you can organize your project directory as follows. Alternatively, you can modify the paths in `nrgr_config.py` to match your custom directory structure.
-
-```text
-.
-├── beit3/                      # Official Microsoft BEiT-3 code
-│   ├── modeling_finetune.py    # Core modeling code
-│   ├── optim_factory.py        # Optimizer utilities
-│   └── ...
-├── data/                       # Dataset root directory
-│   ├── visdial_1.0_train.json  # VisDial v1.0 training file
-│   ├── query_images/           # Training reference images (DA-VisDial)
-│   │   ├── train-xxxx_0.jpg
-│   │   └── ...
-│   ├── ChatIR_Protocol/        # Validation Corpus
-│   │   └── Search_Space_val_50k.json
-│   ├── dialogues/              # Validation Queries
-│   │   └── VisDial_v1_0_queries_val.json
-│   └── generated_images/       # Pre-generated images for validation
-│       └── VisDial_v1_0_queries_val/
-│           └── your_generated_images/
-├── model/                      # Pretrained Checkpoints
-│   ├── beit3_base_itc_patch16_224.pth
-│   └── beit3.spm
-├── nrgr_config.py
-├── train.py
-├── eval_nrgr.py
-├──README.md
-└── ...
+PYTHONPATH="$PWD/beit3${PYTHONPATH:+:$PYTHONPATH}" python eval.py
 ```
 
-### Training
-You can adjust the training hyperparameters by passing command-line arguments. Alternatively, you can configure them directly by modifying nrgr_config.py, allowing you to simply run:
-```bash
-python train.py
-```
+The standalone evaluator compares text-only, generated-image-only and fixed-weight DAR scores. It reports Hits@10 across eleven dialogue lengths. Evaluation of the learned fusion module instead depends on the training and validation sources described below. It loads a BEiT-3 retrieval checkpoint. The project-specific fine-tuned checkpoint has no download link in this release.
 
-### Evaluation
-To perform a complete evaluation of the experiment, run the following command:
-```bash
-python eval_nrgr.py
-```
+## Training source
 
-## 🤝 Acknowledgements
+[train.py](train.py) contains the training loop, [nrgr_config.py](nrgr_config.py) records the experiment settings and [naof.py](naof.py) defines the fusion model. The checked-in trainer imports modules named `combiner`, `my_dataset`, `my_utils`, `metric_loss` and `beit3_config`, which are absent under those names. The released loader also reads `Config.train_diffusion_image_dir`, a field absent from the checked-in configuration. A fresh clone needs the matching training modules and settings before it can reproduce a training run.
 
-Our code is built upon the excellent work of [Microsoft BEiT-3](https://github.com/microsoft/unilm/tree/master/beit3). We thank the authors for their open-source contribution.
-
-We also express our gratitude to the following projects for providing datasets and evaluation protocols:
-* [VisDial v1.0](https://visualdialog.org/) for the visual dialogue dataset.
-* [ChatIR](https://github.com/levymsn/ChatIR) and [PlugIR](https://github.com/Saehyung-Lee/PlugIR) for the interactive text-to-image benchmarks and baselines.
-
-## ⚖️ License
-
-This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
-
-## ✏️ Citation
-
-If you find this code useful for your research, please consider citing our paper:
-
-
-
-
-
-
-
+The code was released on May 6, 2026. The project credits BEiT-3 for the retrieval backbone, VisDial for the source dialogues, and ChatIR and PlugIR for benchmark protocols. The authors described the project as MIT-licensed in the original release.
